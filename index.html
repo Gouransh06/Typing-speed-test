@@ -1,0 +1,348 @@
+<script type="text/javascript">
+        var gk_isXlsx = false;
+        var gk_xlsxFileLookup = {};
+        var gk_fileData = {};
+        function filledCell(cell) {
+          return cell !== '' && cell != null;
+        }
+        function loadFileData(filename) {
+        if (gk_isXlsx && gk_xlsxFileLookup[filename]) {
+            try {
+                var workbook = XLSX.read(gk_fileData[filename], { type: 'base64' });
+                var firstSheetName = workbook.SheetNames[0];
+                var worksheet = workbook.Sheets[firstSheetName];
+
+                // Convert sheet to JSON to filter blank rows
+                var jsonData = XLSX.utils.sheet_to_json(worksheet, { header: 1, blankrows: false, defval: '' });
+                // Filter out blank rows (rows where all cells are empty, null, or undefined)
+                var filteredData = jsonData.filter(row => row.some(filledCell));
+
+                // Heuristic to find the header row by ignoring rows with fewer filled cells than the next row
+                var headerRowIndex = filteredData.findIndex((row, index) =>
+                  row.filter(filledCell).length >= filteredData[index + 1]?.filter(filledCell).length
+                );
+                // Fallback
+                if (headerRowIndex === -1 || headerRowIndex > 25) {
+                  headerRowIndex = 0;
+                }
+
+                // Convert filtered JSON back to CSV
+                var csv = XLSX.utils.aoa_to_sheet(filteredData.slice(headerRowIndex)); // Create a new sheet from filtered array of arrays
+                csv = XLSX.utils.sheet_to_csv(csv, { header: 1 });
+                return csv;
+            } catch (e) {
+                console.error(e);
+                return "";
+            }
+        }
+        return gk_fileData[filename] || "";
+        }
+        </script><!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Typing Speed Test</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+
+        body {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            background: linear-gradient(45deg, #0a0a0a, #3a4452);
+            color: #fff;
+        }
+
+        .container {
+            background: rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(10px);
+            border-radius: 15px;
+            padding: 30px;
+            width: 90%;
+            max-width: 800px;
+            box-shadow: 0 0 20px rgba(0, 0, 0, 0.3);
+        }
+
+        h1 {
+            text-align: center;
+            font-size: 2.5em;
+            margin-bottom: 20px;
+            color: #00ff88;
+            text-shadow: 0 0 10px rgba(0, 255, 136, 0.5);
+        }
+
+        .stats {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 20px;
+            font-size: 1.2em;
+        }
+
+        .stats div {
+            background: rgba(255, 255, 255, 0.15);
+            padding: 10px 20px;
+            border-radius: 10px;
+        }
+
+        #text-display {
+            background: rgba(0, 0, 0, 0.3);
+            padding: 20px;
+            border-radius: 10px;
+            font-size: 1.3em;
+            line-height: 1.6;
+            margin-bottom: 20px;
+            min-height: 100px;
+            position: relative;
+            overflow: hidden;
+        }
+
+        #text-display span.correct {
+            color: #00ff88;
+        }
+
+        #text-display span.incorrect {
+            color: #ff4444;
+            text-decoration: underline;
+        }
+
+        #text-display span.current {
+            background: rgba(255, 255, 255, 0.2);
+            border-radius: 3px;
+        }
+
+        #input-field {
+            width: 100%;
+            padding: 15px;
+            font-size: 1.2em;
+            border: none;
+            border-radius: 10px;
+            background: rgba(255, 255, 255, 0.2);
+            color: #fff;
+            outline: none;
+            transition: all 0.3s ease;
+        }
+
+        #input-field:focus {
+            background: rgba(255, 255, 255, 0.3);
+            box-shadow: 0 0 10px rgba(0, 255, 136, 0.3);
+        }
+
+        .buttons {
+            display: flex;
+            justify-content: center;
+            gap: 20px;
+            margin-top: 20px;
+        }
+
+        button {
+            padding: 12px 30px;
+            font-size: 1.1em;
+            border: none;
+            border-radius: 25px;
+            background: linear-gradient(45deg, #00ff88, #00cc66);
+            color: #fff;
+            cursor: pointer;
+            transition: transform 0.2s, box-shadow 0.2s;
+        }
+
+        button:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(0, 255, 136, 0.4);
+        }
+
+        .results {
+            margin-top: 20px;
+            text-align: center;
+            font-size: 1.2em;
+            display: none;
+        }
+
+        .results.show {
+            display: block;
+        }
+
+        @media (max-width: 600px) {
+            .container {
+                padding: 20px;
+            }
+
+            h1 {
+                font-size: 2em;
+            }
+
+            #text-display {
+                font-size: 1.1em;
+            }
+
+            #input-field {
+                font-size: 1em;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Typing Speed Test</h1>
+        <div class="stats">
+            <div>Time: <span id="timer">0s</span></div>
+            <div>WPM: <span id="wpm">0</span></div>
+            <div>Accuracy: <span id="accuracy">100%</span></div>
+        </div>
+        <div id="text-display"></div>
+        <input type="text" id="input-field" placeholder="Start typing here...">
+        <div class="buttons">
+            <button onclick="startTest()">Start Test</button>
+            <button onclick="resetTest()">Reset</button>
+        </div>
+        <div class="results" id="results"></div>
+    </div>
+
+    <script>
+        const textDisplay = document.getElementById('text-display');
+        const inputField = document.getElementById('input-field');
+        const timerDisplay = document.getElementById('timer');
+        const wpmDisplay = document.getElementById('wpm');
+        const accuracyDisplay = document.getElementById('accuracy');
+        const resultsDisplay = document.getElementById('results');
+
+        const sampleTexts = [
+            "The quick brown fox jumps over the lazy dog.",
+            "Typing is a skill that improves with practice and dedication.",
+            "In the digital age, efficient typing is a valuable asset.",
+            "Practice makes perfect, so keep typing to improve your speed."
+        ];
+
+        let currentText = '';
+        let currentIndex = 0;
+        let startTime, timerInterval;
+        let correctChars = 0;
+        let totalChars = 0;
+        let testStarted = false;
+
+        function getRandomText() {
+            return sampleTexts[Math.floor(Math.random() * sampleTexts.length)];
+        }
+
+        function displayText() {
+            currentText = getRandomText();
+            textDisplay.innerHTML = currentText
+                .split('')
+                .map((char, index) => `<span>${char}</span>`)
+                .join('');
+            currentIndex = 0;
+            correctChars = 0;
+            totalChars = 0;
+            textDisplay.children[0].classList.add('current');
+        }
+
+        function startTest() {
+            if (!testStarted) {
+                testStarted = true;
+                inputField.value = '';
+                inputField.focus();
+                resultsDisplay.classList.remove('show');
+                displayText();
+                startTime = new Date();
+                timerInterval = setInterval(updateTimer, 1000);
+            }
+        }
+
+        function updateTimer() {
+            const elapsedTime = Math.floor((new Date() - startTime) / 1000);
+            timerDisplay.textContent = `${elapsedTime}s`;
+            updateWPM(elapsedTime);
+        }
+
+        function updateWPM(elapsedTime) {
+            if (elapsedTime > 0) {
+                const words = correctChars / 5;
+                const minutes = elapsedTime / 60;
+                const wpm = Math.round(words / minutes);
+                wpmDisplay.textContent = wpm;
+            }
+        }
+
+        function calculateAccuracy() {
+            if (totalChars === 0) return 100;
+            return Math.round((correctChars / totalChars) * 100);
+        }
+
+        function endTest() {
+            clearInterval(timerInterval);
+            testStarted = false;
+            const elapsedTime = Math.floor((new Date() - startTime) / 1000);
+            const wpm = wpmDisplay.textContent;
+            const accuracy = calculateAccuracy();
+            resultsDisplay.innerHTML = `
+                Test Complete!<br>
+                Time: ${elapsedTime}s<br>
+                WPM: ${wpm}<br>
+                Accuracy: ${accuracy}%
+            `;
+            resultsDisplay.classList.add('show');
+            inputField.disabled = true;
+        }
+
+        function resetTest() {
+            clearInterval(timerInterval);
+            testStarted = false;
+            inputField.disabled = false;
+            inputField.value = '';
+            timerDisplay.textContent = '0s';
+            wpmDisplay.textContent = '0';
+            accuracyDisplay.textContent = '100%';
+            resultsDisplay.classList.remove('show');
+            textDisplay.innerHTML = '';
+            currentIndex = 0;
+            correctChars = 0;
+            totalChars = 0;
+        }
+
+        inputField.addEventListener('input', (e) => {
+            if (!testStarted) return;
+
+            const input = e.target.value;
+            const chars = textDisplay.children;
+
+            if (input.length > currentIndex) {
+                const typedChar = input[currentIndex];
+                totalChars++;
+
+                if (typedChar === currentText[currentIndex]) {
+                    chars[currentIndex].classList.add('correct');
+                    correctChars++;
+                } else {
+                    chars[currentIndex].classList.add('incorrect');
+                }
+
+                chars[currentIndex].classList.remove('current');
+                currentIndex++;
+
+                if (currentIndex < currentText.length) {
+                    chars[currentIndex].classList.add('current');
+                } else {
+                    endTest();
+                }
+
+                accuracyDisplay.textContent = `${calculateAccuracy()}%`;
+            }
+        });
+
+        inputField.addEventListener('keydown', (e) => {
+            if (e.key === 'Backspace') {
+                e.preventDefault();
+            }
+        });
+
+        // Initialize
+        displayText();
+    </script>
+</body>
+</html>
